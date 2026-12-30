@@ -1,19 +1,467 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#104b98"><title>فاتورة العزي</title><link rel="stylesheet" href="styles.css"></head>
-<body><header><div><b>فاتورة العزي</b><small>نظام إدارة الفواتير والمبيعات</small></div><button class="light" data-page="settings">⚙ الإعدادات</button></header>
-<nav id="nav"><button data-page="invoice">فاتورة جديدة</button><button data-page="invoices">الفواتير</button><button data-page="customers">العملاء</button><button data-page="suppliers">الموردون</button><button data-page="products">الأصناف</button><button data-page="notes">الملاحظات</button></nav>
-<main>
-<section id="invoice" class="page"><div class="paper"><div class="brand">فاتورة بيع / شراء</div><div class="fields">
-<label>رقم الفاتورة<input id="invoiceNo" inputmode="numeric"></label><label>التاريخ<input id="invoiceDate" type="date"></label><label>النوع<select id="invoiceType"><option>بيع</option><option>شراء</option></select></label><label class="wide">العميل / المورد<input id="invoiceParty" list="parties" autocomplete="off"><datalist id="parties"></datalist></label></div>
-<div class="fields"><label class="wide">مسح الباركود وإضافة الصنف<input id="invoiceBarcode" inputmode="none" autocomplete="off" placeholder="وجّه قارئ USB أو Bluetooth هنا ثم امسح"></label></div><div class="toolbar"><button id="addLine">＋ إضافة صنف</button><button id="saveInvoice" class="green">حفظ الفاتورة</button><button id="printInvoice" class="light">طباعة</button><button id="resetInvoice" class="light">فاتورة جديدة</button></div>
-<div class="table-wrap"><table><thead><tr><th>التفاصيل / Description</th><th>العدد Qty.</th><th>القيمة الإجمالية</th><th class="screen-only">حذف</th></tr></thead><tbody id="invoiceLines"></tbody></table></div>
-<div class="sum"><span>الإجمالي</span><strong id="total">0</strong></div>
-<div class="fields bottom-fields"><label>المدفوع<input id="paid" type="number" min="0" step="any" value="0"></label><label>ملاحظات<input id="invoiceNote"></label></div><div class="sum due"><span>المتبقي</span><strong id="due">0</strong></div>
-<div class="signatures"><span>توقيع البائع: ........................</span><span>توقيع المشتري: ........................</span></div></div></section>
-<section id="invoices" class="page hidden"><div class="panel"><h2>سجل الفواتير</h2><input id="invoiceSearch" placeholder="بحث برقم الفاتورة أو الاسم"><div id="invoiceList"></div></div></section>
-<section id="customers" class="page hidden"><div class="panel"><h2>العملاء</h2><div class="fields"><label>اسم العميل<input id="customerName"></label><label>رقم الهاتف<input id="customerPhone" inputmode="tel"></label></div><button id="addCustomer">حفظ العميل</button><h3>تسجيل تحصيل من عميل</h3><div class="fields"><label>اسم العميل<input id="customerPaymentName" list="parties"></label><label>المبلغ المستلم<input id="customerPaymentAmount" type="number" min="0" step="any"></label><label class="wide">البيان<input id="customerPaymentNote" placeholder="سداد / دفعة"></label></div><button id="customerPayment" class="green">تسجيل التحصيل</button><div id="customerList"></div></div></section>
-<section id="suppliers" class="page hidden"><div class="panel"><h2>الموردون</h2><div class="fields"><label>اسم المورد<input id="supplierName"></label><label>رقم الهاتف<input id="supplierPhone" inputmode="tel"></label></div><button id="addSupplier">حفظ المورد</button><h3>تسجيل دفعة لمورد</h3><div class="fields"><label>اسم المورد<input id="supplierPaymentName" list="parties"></label><label>المبلغ المدفوع<input id="supplierPaymentAmount" type="number" min="0" step="any"></label><label class="wide">البيان<input id="supplierPaymentNote" placeholder="سداد / دفعة"></label></div><button id="supplierPayment" class="green">تسجيل الدفع</button><div id="supplierList"></div></div></section>
-<section id="products" class="page hidden"><div class="panel"><h2>الأصناف</h2><div class="fields"><label>اسم الصنف<input id="productName"></label><label>الباركود<input id="productBarcode"></label><label>سعر البيع<input id="productPrice" type="number"></label><label>الرصيد الافتتاحي<input id="productStock" type="number"></label></div><button id="addProduct">حفظ الصنف</button><div id="productList"></div><hr><h3>سجل حركة المخزون</h3><div id="stockMovementList"></div></div></section>
-<section id="notes" class="page hidden"><div class="panel"><h2>دفتر الملاحظات</h2><div class="fields"><label>الكمية<input id="noteQty"></label><label>اسم الصنف<input id="noteName"></label></div><label>تفاصيل<textarea id="noteBody" rows="3"></textarea></label><button id="addNote">إضافة ملاحظة</button><div id="noteList"></div></div></section>
-<section id="settings" class="page hidden"><div class="panel"><h2>الإعدادات والنسخ الاحتياطي</h2><p>بياناتك محفوظة محلياً على الجهاز. صدّر نسخة احتياطية دورياً.</p><div class="toolbar"><button id="exportBackup">تصدير نسخة احتياطية</button><button id="chooseRestore" class="light">استعادة نسخة</button><input id="restoreInput" type="file" accept="application/json" hidden></div><hr><button id="clearData" class="danger">حذف جميع البيانات</button></div></section>
-</main><div id="toast" role="status"></div><script src="app.js"></script></body></html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0B346B">
+  <title>فاتورة العزي</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="app-header screen-only">
+  <div class="header-brand">
+    <div class="brand-logo" aria-hidden="true">
+      <svg viewBox="0 0 36 36" fill="none">
+        <rect x="6" y="4" width="20" height="26" rx="3" fill="#FFFFFF"/>
+        <rect x="10" y="10" width="12" height="2.4" rx="1.2" fill="#0F3D7A"/>
+        <rect x="10" y="15" width="9" height="2.4" rx="1.2" fill="#0F3D7A"/>
+        <circle cx="25" cy="25" r="7" fill="#D98A1C"/>
+        <path d="M21.8 25.1l2.2 2.2 4.3-4.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <b id="headerStoreName">فاتورة العزي</b>
+      <small id="headerStoreSub">نظام إدارة الفواتير والمبيعات</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" id="themeToggleBtn" type="button" aria-label="تبديل المظهر" title="تبديل المظهر">
+      <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg id="themeIconSun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+    <button class="icon-btn" data-page="settings" type="button" aria-label="الإعدادات" title="الإعدادات">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="screen-only">
+  <!-- ═══════════════ DASHBOARD ═══════════════ -->
+  <section id="dashboard" class="page">
+    <div class="hero-card">
+      <div class="hero-top">
+        <div>
+          <span class="hero-label">مبيعات اليوم</span>
+          <div class="hero-value" id="dashTodaySales">0</div>
+        </div>
+        <div class="hero-date" id="dashTodayDate"></div>
+      </div>
+      <div class="hero-metrics">
+        <div class="hero-metric">
+          <span class="metric-label">مشتريات اليوم</span>
+          <strong id="dashTodayPurchases">0</strong>
+        </div>
+        <div class="hero-metric">
+          <span class="metric-label">المحصّل اليوم</span>
+          <strong id="dashTodayCollected">0</strong>
+        </div>
+        <div class="hero-metric">
+          <span class="metric-label">إجمالي الفواتير</span>
+          <strong id="dashTotalInvoices">0</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <button class="kpi-card clickable" id="kpiReceivablesCard" type="button">
+        <span class="kpi-badge green">مستحق لنا</span>
+        <strong id="dashReceivables">0</strong>
+        <small>ذمم العملاء</small>
+      </button>
+      <button class="kpi-card clickable" id="kpiPayablesCard" type="button">
+        <span class="kpi-badge amber">مستحق علينا</span>
+        <strong id="dashPayables">0</strong>
+        <small>ذمم الموردين</small>
+      </button>
+    </div>
+
+    <div class="quick-section">
+      <h3 class="section-title">إجراءات سريعة</h3>
+      <div class="quick-grid">
+        <button class="quick-btn primary" id="quickSaleBtn" type="button">
+          <span class="q-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </span>
+          <span>فاتورة بيع</span>
+        </button>
+        <button class="quick-btn amber" id="quickPurchaseBtn" type="button">
+          <span class="q-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          </span>
+          <span>فاتورة شراء</span>
+        </button>
+        <button class="quick-btn" id="quickPaymentBtn" type="button">
+          <span class="q-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          </span>
+          <span>تسجيل تحصيل</span>
+        </button>
+        <button class="quick-btn" id="quickProductBtn" type="button">
+          <span class="q-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          </span>
+          <span>صنف جديد</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="lowStockBanner" class="alert-banner hidden">
+      <div class="alert-content">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>
+          <b id="lowStockTitle">تنبيه انخفاض المخزون</b>
+          <small id="lowStockDesc"></small>
+        </div>
+      </div>
+      <button class="btn-chip" id="viewLowStockBtn" type="button">عرض</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>ملخص آخر 7 أيام</h3>
+        <div class="legend">
+          <span><i class="dot sales"></i>مبيعات</span>
+          <span><i class="dot purchases"></i>مشتريات</span>
+        </div>
+      </div>
+      <div id="weeklyChart" class="chart-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>أحدث الفواتير</h3>
+        <button class="text-btn" data-page="invoices" type="button">عرض الكل</button>
+      </div>
+      <div id="dashRecentInvoices"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════ INVOICE EDITOR ═══════════════ -->
+  <section id="invoice" class="page hidden">
+    <div class="card invoice-editor">
+      <div class="invoice-mode-bar">
+        <div class="segmented" role="tablist">
+          <button type="button" id="typeSaleBtn" class="seg-btn active sale" data-type="بيع">فاتورة بيع</button>
+          <button type="button" id="typePurchaseBtn" class="seg-btn purchase" data-type="شراء">فاتورة شراء</button>
+        </div>
+        <select id="invoiceType" class="hidden" aria-hidden="true">
+          <option value="بيع">بيع</option>
+          <option value="شراء">شراء</option>
+        </select>
+        <span id="invoiceEditBadge" class="status-pill editing hidden">تعديل فاتورة</span>
+      </div>
+
+      <div class="fields two-col">
+        <label>رقم الفاتورة
+          <input id="invoiceNo" inputmode="numeric" placeholder="0001">
+        </label>
+        <label>التاريخ
+          <input id="invoiceDate" type="date">
+        </label>
+      </div>
+
+      <div class="fields single-col">
+        <label>
+          <span id="invoicePartyLabel">العميل</span>
+          <span id="invoicePartyBalanceBadge" class="inline-balance hidden"></span>
+          <input id="invoiceParty" list="parties" autocomplete="off" placeholder="اختر أو اكتب الاسم">
+          <datalist id="parties"></datalist>
+        </label>
+      </div>
+
+      <div class="barcode-bar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>
+        <input id="invoiceBarcode" inputmode="none" autocomplete="off" placeholder="مسح الباركود (USB / Bluetooth)">
+        <button id="scanBarcodeBtn" class="btn-soft-sm" type="button">إضافة</button>
+      </div>
+
+      <div class="lines-header">
+        <h3>الأصناف والبنود</h3>
+        <button id="addLine" class="btn-soft-sm" type="button">＋ إضافة بند</button>
+      </div>
+
+      <div class="lines-col-header" aria-hidden="true">
+        <span>الإجمالي</span>
+        <span>الكمية</span>
+        <span>الصنف</span>
+        <span></span>
+      </div>
+      <div id="invoiceLines" class="invoice-lines-list"></div>
+
+      <div class="summary-box">
+        <div class="sum-row">
+          <span>المجموع الفرعي</span>
+          <strong id="subtotal">0</strong>
+        </div>
+        <div class="sum-input-row">
+          <label for="invoiceDiscount">الخصم</label>
+          <input id="invoiceDiscount" type="number" min="0" step="any" value="0" inputmode="decimal">
+        </div>
+        <div class="sum-row" id="taxRow">
+          <span id="taxLabel">الضريبة (0%)</span>
+          <strong id="taxAmount">0</strong>
+        </div>
+        <div class="sum-row grand">
+          <span>الإجمالي النهائي</span>
+          <strong id="total">0</strong>
+        </div>
+        <div class="pay-controls">
+          <label for="paid">المبلغ المدفوع</label>
+          <div class="pay-quick-btns">
+            <button type="button" class="mini-pill" id="payFullBtn">نقداً بالكامل</button>
+            <button type="button" class="mini-pill" id="payZeroBtn">آجل</button>
+          </div>
+        </div>
+        <input id="paid" class="paid-input" type="number" min="0" step="any" value="0" inputmode="decimal">
+        <div class="sum-row due" id="dueRow">
+          <span>المتبقي</span>
+          <strong id="due">0</strong>
+        </div>
+      </div>
+
+      <label class="note-field">ملاحظات الفاتورة
+        <input id="invoiceNote" placeholder="اختياري — مثال: شامل التوصيل">
+      </label>
+
+      <div class="action-bar-grid">
+        <button id="saveInvoice" class="btn btn-success" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>حفظ</span>
+        </button>
+        <button id="printInvoice" class="btn btn-primary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>طباعة</span>
+        </button>
+        <button id="shareInvoiceBtn" class="btn btn-soft" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>مشاركة</span>
+        </button>
+        <button id="resetInvoice" class="btn btn-outline" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>جديدة</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════ INVOICES HISTORY ═══════════════ -->
+  <section id="invoices" class="page hidden">
+    <div class="page-head">
+      <h2>سجل الفواتير</h2>
+      <button class="btn btn-primary btn-sm" id="newInvoiceFromListBtn" type="button">＋ جديدة</button>
+    </div>
+
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="invoiceSearch" placeholder="بحث برقم الفاتورة، الاسم، أو الصنف">
+    </div>
+
+    <div class="chip-row" id="invoiceFilters">
+      <button type="button" class="filter-chip active" data-filter="all">الكل</button>
+      <button type="button" class="filter-chip" data-filter="sale">مبيعات</button>
+      <button type="button" class="filter-chip" data-filter="purchase">مشتريات</button>
+      <button type="button" class="filter-chip" data-filter="unpaid">غير مسددة</button>
+    </div>
+
+    <div class="stats-strip" id="invoiceStatsStrip">
+      <span>العدد: <b id="invFilterCount">0</b></span>
+      <span>الإجمالي: <b id="invFilterTotal">0</b></span>
+      <span>المتبقي: <b id="invFilterDue">0</b></span>
+    </div>
+
+    <div id="invoiceList" class="card-list"></div>
+  </section>
+
+  <!-- ═══════════════ PARTIES (CUSTOMERS / SUPPLIERS) ═══════════════ -->
+  <section id="partiesPage" class="page hidden">
+    <div class="segmented main-seg" role="tablist">
+      <button type="button" class="seg-btn active" data-party-tab="customers">العملاء</button>
+      <button type="button" class="seg-btn" data-party-tab="suppliers">الموردون</button>
+    </div>
+
+    <div class="stats-strip">
+      <span id="partyCountLabel">العدد: <b id="partyTotalCount">0</b></span>
+      <span id="partyBalanceLabel">إجمالي الأرصدة: <b id="partyTotalBalance">0</b></span>
+    </div>
+
+    <div class="toolbar-row">
+      <div class="search-box grow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="partySearch" placeholder="بحث بالاسم أو الهاتف">
+      </div>
+      <button class="btn btn-success btn-sm" id="openPaymentModalBtn" type="button">سداد</button>
+      <button class="btn btn-primary btn-sm" id="openAddPartyModalBtn" type="button">＋ إضافة</button>
+    </div>
+
+    <div id="partyList" class="card-list"></div>
+  </section>
+
+  <!-- ═══════════════ INVENTORY & NOTES ═══════════════ -->
+  <section id="inventoryPage" class="page hidden">
+    <div class="segmented main-seg" role="tablist">
+      <button type="button" class="seg-btn active" data-inv-tab="products">الأصناف</button>
+      <button type="button" class="seg-btn" data-inv-tab="movements">الحركة</button>
+      <button type="button" class="seg-btn" data-inv-tab="notes">الملاحظات</button>
+    </div>
+
+    <!-- Products Tab -->
+    <div id="invTabProducts">
+      <div class="stats-strip">
+        <span>الأصناف: <b id="prodTotalCount">0</b></span>
+        <span>منخفضة: <b id="prodLowCount">0</b></span>
+        <span>قيمة المخزون: <b id="prodTotalValue">0</b></span>
+      </div>
+      <div class="toolbar-row">
+        <div class="search-box grow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="productSearch" placeholder="بحث بالاسم أو الباركود">
+        </div>
+        <button class="btn btn-primary btn-sm" id="openAddProductModalBtn" type="button">＋ صنف</button>
+      </div>
+      <div class="chip-row">
+        <button type="button" class="filter-chip active" id="prodFilterAll" data-pfilter="all">الكل</button>
+        <button type="button" class="filter-chip" id="prodFilterLow" data-pfilter="low">منخفض المخزون</button>
+      </div>
+      <div id="productList" class="card-list"></div>
+    </div>
+
+    <!-- Stock Movements Tab -->
+    <div id="invTabMovements" class="hidden">
+      <div class="chip-row" id="movementFilters">
+        <button type="button" class="filter-chip active" data-mfilter="all">الكل</button>
+        <button type="button" class="filter-chip" data-mfilter="in">وارد</button>
+        <button type="button" class="filter-chip" data-mfilter="out">صادر</button>
+        <button type="button" class="filter-chip" data-mfilter="reversal">عكس حركة</button>
+      </div>
+      <div id="stockMovementList" class="card-list"></div>
+    </div>
+
+    <!-- Notes Tab -->
+    <div id="invTabNotes" class="hidden">
+      <div class="toolbar-row">
+        <div class="search-box grow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="noteSearch" placeholder="بحث في الملاحظات والطلبات">
+        </div>
+        <button class="btn btn-primary btn-sm" id="openAddNoteModalBtn" type="button">＋ ملاحظة</button>
+      </div>
+      <div id="noteList" class="card-list"></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════ SETTINGS ═══════════════ -->
+  <section id="settings" class="page hidden">
+    <div class="page-head">
+      <h2>الإعدادات والنسخ الاحتياطي</h2>
+      <button class="text-btn" data-page="dashboard" type="button">رجوع</button>
+    </div>
+
+    <div class="card">
+      <h3>بيانات المنشأة والفاتورة</h3>
+      <div class="fields two-col">
+        <label class="wide">اسم المتجر / النشاط
+          <input id="setStoreName" placeholder="فاتورة العزي">
+        </label>
+        <label class="wide">الوصف / النشاط التجاري
+          <input id="setStoreSub" placeholder="نظام إدارة الفواتير والمبيعات">
+        </label>
+        <label>رقم الهاتف
+          <input id="setStorePhone" inputmode="tel" placeholder="اختياري">
+        </label>
+        <label>العملة
+          <input id="setCurrency" placeholder="ر.س">
+        </label>
+        <label>نسبة الضريبة (%)
+          <input id="setTaxRate" type="number" min="0" max="100" step="0.5" placeholder="0">
+        </label>
+        <label>حد تنبيه المخزون
+          <input id="setLowStock" type="number" min="0" step="1" placeholder="5">
+        </label>
+        <label class="wide">العنوان
+          <input id="setStoreAddress" placeholder="اختياري — يظهر في طباعة الفاتورة">
+        </label>
+        <label class="wide">تذييل الفاتورة المطبوعة
+          <input id="setReceiptFooter" placeholder="شكراً لتعاملكم معنا">
+        </label>
+      </div>
+      <button class="btn btn-primary full-width mt-10" id="saveSettingsBtn" type="button">حفظ الإعدادات</button>
+    </div>
+
+    <div class="card">
+      <h3>ملخص قاعدة البيانات المحلية</h3>
+      <div class="db-stats-grid" id="dbStatsGrid">
+        <div><strong id="statInvoices">0</strong><span>فواتير</span></div>
+        <div><strong id="statCustomers">0</strong><span>عملاء</span></div>
+        <div><strong id="statSuppliers">0</strong><span>موردون</span></div>
+        <div><strong id="statProducts">0</strong><span>أصناف</span></div>
+      </div>
+      <small class="muted-note" id="lastBackupLabel">آخر نسخة احتياطية: لم يتم التصدير بعد</small>
+      <div class="action-stack">
+        <button id="exportBackup" class="btn btn-primary" type="button">حفظ نسخة احتياطية (JSON)</button>
+        <button id="shareBackupBtn" class="btn btn-soft" type="button">مشاركة النسخة الاحتياطية</button>
+        <button id="chooseRestore" class="btn btn-outline" type="button">استعادة من ملف نسخة</button>
+        <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+      </div>
+    </div>
+
+    <div class="card danger-card">
+      <h3>منطقة الخطر</h3>
+      <p class="muted-note">حذف جميع الفواتير والعملاء والموردين والأصناف والملاحظات من هذا الجهاز نهائياً.</p>
+      <button id="clearData" class="btn btn-danger full-width" type="button">حذف جميع البيانات</button>
+    </div>
+
+    <p class="app-version">فاتورة العزي · الإصدار 2.0.0 · يعمل محلياً دون اتصال</p>
+  </section>
+</main>
+
+<!-- ═══════════════ BOTTOM NAVIGATION ═══════════════ -->
+<nav class="bottom-nav screen-only" aria-label="التنقل الرئيسي">
+  <button type="button" class="nav-btn active" data-page="dashboard">
+    <span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
+    <span class="nav-lbl">الرئيسية</span>
+  </button>
+  <button type="button" class="nav-btn" data-page="invoice">
+    <span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span>
+    <span class="nav-lbl">فاتورة</span>
+  </button>
+  <button type="button" class="nav-btn" data-page="invoices">
+    <span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>
+    <span class="nav-lbl">الفواتير</span>
+  </button>
+  <button type="button" class="nav-btn" data-page="partiesPage">
+    <span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+    <span class="nav-lbl">الأطراف</span>
+  </button>
+  <button type="button" class="nav-btn" data-page="inventoryPage">
+    <span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+    <span class="nav-lbl">المخزون</span>
+  </button>
+</nav>
+
+<!-- ═══════════════ MODAL SYSTEM ═══════════════ -->
+<div id="modalBackdrop" class="modal-backdrop hidden screen-only" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-head">
+      <h3 id="modalTitle">عنوان</h3>
+      <button type="button" class="icon-btn dark" id="modalCloseBtn" aria-label="إغلاق">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ PRINT RECEIPT (80mm Thermal) ═══════════════ -->
+<section id="printReceipt" class="print-only"></section>
+
+<!-- ═══════════════ SHARED DATALISTS ═══════════════ -->
+<datalist id="productOptions"></datalist>
+
+<!-- ═══════════════ TOAST ═══════════════ -->
+<div id="toast" class="toast screen-only" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
