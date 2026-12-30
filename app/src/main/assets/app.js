@@ -26,8 +26,79 @@ function lines(){return [...$('invoiceLines').querySelectorAll('tr')].map(r=>({n
 function calculate(){const total=lines().reduce((a,x)=>a+x.total,0);$('total').textContent=num(total);$('due').textContent=num(total-(Number($('paid').value)||0))}
 function resetInvoice(){currentInvoiceId=null;$('invoiceNo').value='';$('invoiceDate').value=today();$('invoiceType').value='بيع';$('invoiceParty').value='';$('paid').value='0';$('invoiceNote').value='';$('invoiceLines').innerHTML='';makeLine();nextNumber()}
 async function nextNumber(){const a=await all('invoices');$('invoiceNo').value=String(Math.max(0,...a.map(x=>Number(x.number)||0))+1).padStart(4,'0')}
-async function saveInvoice(){const rows=lines();if(!rows.length){say('أدخل صنفاً واحداً على الأقل');return}const total=rows.reduce((a,x)=>a+x.total,0);const inv={id:currentInvoiceId||undefined,number:$('invoiceNo').value,date:$('invoiceDate').value,type:$('invoiceType').value,party:$('invoiceParty').value.trim(),paid:Number($('paid').value)||0,note:$('invoiceNote').value,lines:rows,total,updatedAt:Date.now()};if(currentInvoiceId)await put('invoices',inv);else{inv.createdAt=Date.now();currentInvoiceId=await add('invoices',inv)}say('تم حفظ الفاتورة');}
-async function renderInvoices(){const q=$('invoiceSearch').value.trim().toLowerCase();const a=(await all('invoices')).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).filter(x=>(x.number+' '+x.party).toLowerCase().includes(q));$('invoiceList').innerHTML=a.map(x=>'<div class="record"><div><b>'+safe(x.type)+' #'+safe(x.number)+'</b><small>'+safe(x.date)+' · '+safe(x.party||'بدون اسم')+' · '+num(x.total)+'</small></div><div class="record-actions"><button data-open="'+x.id+'">فتح</button><button class="danger" data-delete="'+x.id+'">حذف</button></div></div>').join('')||'<p>لا توجد فواتير محفوظة.</p>'; $('invoiceList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>loadInvoice(Number(b.dataset.open)));$('invoiceList').querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(confirm('حذف هذه الفاتورة؟')){await del('invoices',Number(b.dataset.delete));renderInvoices();say('تم الحذف')}})}
+
+function commitInvoice(inv){
+ return new Promise((resolve,reject)=>{
+  const names=['invoices','products','ledger','stockMovements'];
+  const t=db.transaction(names,'readwrite');
+  const os=Object.fromEntries(names.map(n=>[n,t.objectStore(n)]));
+  let remaining=names.length, snapshots={};
+  let resultId=inv.id||null, failure=null;
+  const fail=e=>{failure=e;try{t.abort()}catch(_){}};
+  t.oncomplete=()=>failure?reject(failure):resolve(resultId);
+  t.onerror=()=>reject(failure||t.error||new Error('invoice transaction failed'));
+  t.onabort=()=>reject(failure||t.error||new Error('invoice transaction aborted'));
+  for(const n of names){const q=os[n].getAll();q.onsuccess=()=>{snapshots[n]=q.result||[];if(--remaining===0)apply()};q.onerror=()=>fail(q.error)}
+  function apply(){
+   try{
+    const old=resultId?snapshots.invoices.find(x=>x.id===resultId):null;
+    const stockById=new Map(snapshots.products.map(p=>[p.id,{...p}]));
+    const oldMoves=snapshots.stockMovements.filter(m=>m.sourceInvoiceId===resultId&&m.kind==='invoice');
+    const adjustments=[];
+    for(const m of oldMoves){const p=stockById.get(m.productId);if(p){p.stock=(Number(p.stock)||0)-(Number(m.delta)||0);adjustments.push({...m,id:undefined,delta:-(Number(m.delta)||0),kind:'invoice_reversal',date:inv.date,reversesMovementId:m.id,createdAt:Date.now()})}}
+    const type=inv.type==='شراء'?'شراء':'بيع';
+    for(const line of inv.lines){
+     const p=snapshots.products.find(x=>String(x.name||'').trim().toLocaleLowerCase()===String(line.name||'').trim().toLocaleLowerCase());
+     if(!p)continue;
+     const live=stockById.get(p.id);const delta=(type==='شراء'?1:-1)*(Number(line.qty)||0);
+     live.stock=(Number(live.stock)||0)+delta;
+     adjustments.push({productId:p.id,productName:p.name,delta,sourceInvoiceId:resultId,kind:'invoice',date:inv.date,createdAt:Date.now()});
+    }
+    for(const p of stockById.values())if((Number(p.stock)||0)<0)throw new Error('stock_negative');
+    if(old){
+     for(const x of snapshots.ledger.filter(x=>x.sourceInvoiceId===resultId&&x.kind==='invoice')){
+      os.ledger.add({partyKind:x.partyKind,partyName:x.partyName,partyKey:x.partyKey,date:inv.date,debit:Number(x.credit)||0,credit:Number(x.debit)||0,kind:'invoice_reversal',sourceInvoiceId:resultId,reversesEntryId:x.id,note:'عكس أثر تعديل الفاتورة',createdAt:Date.now()});
+     }
+    }
+    const saveLedger=id=>{
+     if(inv.party){
+      const kind=type==='شراء'?'suppliers':'customers', key=partyKey(kind,inv.party);
+      os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:inv.total,credit:0,kind:'invoice',sourceInvoiceId:id,note:type+' رقم '+inv.number,createdAt:Date.now()});
+      if(inv.paid>0)os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:0,credit:inv.paid,kind:'invoice',sourceInvoiceId:id,note:'المدفوع في الفاتورة رقم '+inv.number,createdAt:Date.now()});
+     }
+     for(const m of adjustments){m.sourceInvoiceId=id;os.stockMovements.add(m)}
+     for(const p of stockById.values())os.products.put(p);
+    };
+    if(resultId){os.invoices.put(inv);saveLedger(resultId)}
+    else{const q=os.invoices.add(inv);q.onsuccess=()=>{resultId=q.result;saveLedger(resultId)};q.onerror=()=>fail(q.error)}
+   }catch(e){fail(e)}
+  }
+ });
+}
+function deleteInvoiceWithReversal(id){
+ return new Promise((resolve,reject)=>{
+  const names=['invoices','products','ledger','stockMovements'],t=db.transaction(names,'readwrite');
+  const os=Object.fromEntries(names.map(n=>[n,t.objectStore(n)]));let remaining=names.length,s={},failure=null;
+  const fail=e=>{failure=e;try{t.abort()}catch(_){}};
+  t.oncomplete=()=>failure?reject(failure):resolve();t.onerror=()=>reject(failure||t.error);t.onabort=()=>reject(failure||t.error);
+  for(const n of names){const q=os[n].getAll();q.onsuccess=()=>{s[n]=q.result||[];if(--remaining===0)apply()};q.onerror=()=>fail(q.error)}
+  function apply(){try{
+   const inv=s.invoices.find(x=>x.id===id);if(!inv)throw new Error('invoice_missing');
+   const products=new Map(s.products.map(p=>[p.id,{...p}]));
+   for(const m of s.stockMovements.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice')){
+    const p=products.get(m.productId);if(p)p.stock=(Number(p.stock)||0)-(Number(m.delta)||0);
+    os.stockMovements.add({...m,id:undefined,delta:-(Number(m.delta)||0),kind:'invoice_reversal',date:today(),reversesMovementId:m.id,createdAt:Date.now()});
+   }
+   for(const p of products.values()){if((Number(p.stock)||0)<0)throw new Error('stock_negative');os.products.put(p)}
+   for(const x of s.ledger.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice'))
+    os.ledger.add({partyKind:x.partyKind,partyName:x.partyName,partyKey:x.partyKey,date:today(),debit:Number(x.credit)||0,credit:Number(x.debit)||0,kind:'invoice_reversal',sourceInvoiceId:id,reversesEntryId:x.id,note:'عكس أثر حذف الفاتورة '+inv.number,createdAt:Date.now()});
+   os.invoices.delete(id);
+  }catch(e){fail(e)}}
+ });
+}
+
+async function saveInvoice(){try{const rows=lines();if(!rows.length){say('أدخل صنفاً واحداً على الأقل');return}if(rows.some(x=>!x.name||!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.total)||x.total<0)){say('تحقق من اسم الصنف والكمية والإجمالي');return}const total=rows.reduce((a,x)=>a+x.total,0),paid=Number($('paid').value)||0;if(paid<0||paid>total){say('المبلغ المدفوع يجب ألا يتجاوز إجمالي الفاتورة');return}const inv={id:currentInvoiceId||undefined,number:$('invoiceNo').value,date:$('invoiceDate').value,type:$('invoiceType').value,party:$('invoiceParty').value.trim(),paid,note:$('invoiceNote').value,lines:rows,total,updatedAt:Date.now()};if(!currentInvoiceId)inv.createdAt=Date.now();currentInvoiceId=await commitInvoice(inv);say('تم حفظ الفاتورة وترحيل أثرها المالي والمخزني');}catch(e){say(e&&e.message==='stock_negative'?'لا يمكن حفظ الفاتورة: رصيد أحد الأصناف سيصبح سالباً': 'تعذر حفظ الفاتورة؛ لم تُعتمد التغييرات')}}
+async function renderInvoices(){const q=$('invoiceSearch').value.trim().toLowerCase();const a=(await all('invoices')).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).filter(x=>(x.number+' '+x.party).toLowerCase().includes(q));$('invoiceList').innerHTML=a.map(x=>'<div class="record"><div><b>'+safe(x.type)+' #'+safe(x.number)+'</b><small>'+safe(x.date)+' · '+safe(x.party||'بدون اسم')+' · '+num(x.total)+'</small></div><div class="record-actions"><button data-open="'+x.id+'">فتح</button><button class="danger" data-delete="'+x.id+'">حذف</button></div></div>').join('')||'<p>لا توجد فواتير محفوظة.</p>'; $('invoiceList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>loadInvoice(Number(b.dataset.open)));$('invoiceList').querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(confirm('حذف هذه الفاتورة وعكس أثرها المالي والمخزني؟')){try{await deleteInvoiceWithReversal(Number(b.dataset.delete));renderInvoices();say('تم حذف الفاتورة وعكس أثرها')}catch(e){say(e&&e.message==='stock_negative'?'تعذر الحذف بسبب تعارض رصيد المخزون':'تعذر حذف الفاتورة؛ لم تُعتمد التغييرات')}}})}
 async function loadInvoice(id){const a=await all('invoices'),x=a.find(v=>v.id===id);if(!x)return;currentInvoiceId=x.id;$('invoiceNo').value=x.number;$('invoiceDate').value=x.date;$('invoiceType').value=x.type;$('invoiceParty').value=x.party;$('paid').value=x.paid;$('invoiceNote').value=x.note||'';$('invoiceLines').innerHTML='';x.lines.forEach(makeLine);page('invoice')}
 async function saveParty(kind,nameId,phoneId){const name=$(nameId).value.trim();if(!name)return say('اكتب الاسم أولاً');await add(kind,{name,phone:$(phoneId).value.trim(),createdAt:Date.now()});$(nameId).value='';$(phoneId).value='';renderParty(kind);await partyOptions();say('تم الحفظ')}
 async function renderParty(kind){const id=kind==='customers'?'customerList':'supplierList';const a=(await all(kind)).sort((x,y)=>y.id-x.id);const rows=await Promise.all(a.map(async x=>{const s=await ledgerSummary(kind,x.name);return '<div class="record"><span>'+safe(x.name)+'<small>'+safe(x.phone||'')+' · إجمالي المدين '+num(s.debit)+' · المسدد '+num(s.credit)+' · الرصيد '+num(s.balance)+'</small></span><div class="record-actions"><button data-statement="'+x.id+'">كشف</button><button class="danger" data-del="'+x.id+'">حذف</button></div></div>'}));$(id).innerHTML=rows.join('')||'<p>لا توجد بيانات.</p>';$(id).querySelectorAll('[data-statement]').forEach(b=>b.onclick=async()=>{const p=a.find(x=>x.id===Number(b.dataset.statement));const s=await ledgerSummary(kind,p.name);alert('كشف حساب: '+p.name+'\\nإجمالي المدين: '+num(s.debit)+'\\nالمسدد: '+num(s.credit)+'\\nالرصيد: '+num(s.balance)+'\\n\\n'+s.rows.map(x=>x.date+' | '+(x.kind||'حركة')+' | مدين '+num(x.debit)+' | دائن '+num(x.credit)+' | '+(x.note||'')).join('\\n'))});$(id).querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('حذف السجل؟ لن تُحذف حركاته المالية')){await del(kind,Number(b.dataset.del));renderParty(kind);partyOptions()}})}
