@@ -42,7 +42,8 @@ async function restoreBackup(file){
  if(!file)return;
  try{
   const d=JSON.parse(await file.text());
-  if(!d||d.schema!==1||!stores.every(s=>Array.isArray(d[s])))throw Error('invalid backup');
+  if(!d||d.schema!==1||!['invoices','customers','suppliers','products','notes'].every(s=>Array.isArray(d[s])))throw Error('invalid backup');
+  for(const s of stores)if(!Array.isArray(d[s]))d[s]=[];
   for(const s of stores)for(const item of d[s]){
    if(!item||typeof item!=='object'||Array.isArray(item))throw Error('invalid record');
    if(item.id!==undefined&&(!Number.isInteger(Number(item.id))||Number(item.id)<1))throw Error('invalid id');
