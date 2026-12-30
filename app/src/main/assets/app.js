@@ -19,7 +19,7 @@ async function ledgerSummary(kind,name){const a=(await all('ledger')).filter(x=>
 
 function say(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
 function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
-function page(id){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');if(id==='invoices')renderInvoices();if(id==='customers')renderParty('customers');if(id==='suppliers')renderParty('suppliers');if(id==='products')renderProducts();if(id==='notes')renderNotes()}
+function page(id){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');if(id==='invoices')renderInvoices();if(id==='customers')renderParty('customers');if(id==='suppliers')renderParty('suppliers');if(id==='products'){renderProducts();renderStockMovements();}if(id==='notes')renderNotes()}
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.page)));
 function makeLine(item={}){const tr=document.createElement('tr');tr.dataset.key=String(++lineSeq);tr.innerHTML='<td><input class="line-name" list="productOptions" placeholder="اسم الصنف"></td><td><input class="line-qty" type="number" min="0" step="any" value="1"></td><td><input class="line-total" type="number" min="0" step="any" value="0"></td><td class="screen-only"><button class="danger line-delete" type="button">×</button></td>';tr.querySelector('.line-name').value=item.name||'';tr.querySelector('.line-qty').value=item.qty??1;tr.querySelector('.line-total').value=item.total??0;tr.querySelectorAll('input').forEach(x=>x.addEventListener('input',calculate));tr.querySelector('.line-delete').onclick=()=>{tr.remove();calculate()};$('invoiceLines').appendChild(tr);calculate()}
 function lines(){return [...$('invoiceLines').querySelectorAll('tr')].map(r=>({name:r.querySelector('.line-name').value.trim(),qty:Number(r.querySelector('.line-qty').value)||0,total:Number(r.querySelector('.line-total').value)||0})).filter(x=>x.name||x.total)}
@@ -109,6 +109,25 @@ async function partyOptions(){const a=[...(await all('customers')),...(await all
 async function saveProduct(){const name=$('productName').value.trim();if(!name)return say('اكتب اسم الصنف');await add('products',{name,barcode:$('productBarcode').value.trim(),price:Number($('productPrice').value)||0,stock:Number($('productStock').value)||0});['productName','productBarcode','productPrice','productStock'].forEach(id=>$(id).value='');renderProducts();productOptions();say('تم حفظ الصنف')}
 async function productOptions(){const a=await all('products');let dl=$('productOptions');if(!dl){dl=document.createElement('datalist');dl.id='productOptions';document.body.appendChild(dl)}dl.innerHTML=a.map(x=>'<option value="'+safe(x.name)+'"></option>').join('')}
 async function renderProducts(){const a=await all('products');$('productList').innerHTML=a.map(x=>'<div class="record"><span>'+safe(x.name)+'<small>باركود: '+safe(x.barcode||'—')+' · السعر: '+num(x.price)+' · الرصيد: '+num(x.stock)+'</small></span><div class="record-actions"><button data-edit="'+x.id+'">تعديل</button><button class="danger" data-del="'+x.id+'">حذف</button></div></div>').join('')||'<p>لا توجد أصناف.</p>'; $('productList').querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{const p=(await all('products')).find(x=>x.id===Number(b.dataset.edit));if(!p)return;const name=prompt('اسم الصنف',p.name);if(name===null)return;const price=prompt('السعر',p.price);if(price===null)return;await put('products',{...p,name:name.trim(),price:Number(price)||0});renderProducts();productOptions()});$('productList').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('حذف الصنف؟')){await del('products',Number(b.dataset.del));renderProducts();productOptions()}})}
+
+async function scanInvoiceBarcode(){
+ const code=$('invoiceBarcode').value.trim();$('invoiceBarcode').value='';
+ if(!code)return;
+ const p=(await all('products')).find(x=>String(x.barcode||'').trim()===code);
+ if(!p)return say('الباركود غير مسجل؛ أضف الصنف والباركود أولاً');
+ let row=[...$('invoiceLines').querySelectorAll('tr')].find(r=>!r.querySelector('.line-name').value.trim());
+ if(!row){makeLine();row=$('invoiceLines').lastElementChild}
+ row.querySelector('.line-name').value=p.name;
+ row.querySelector('.line-qty').value=1;
+ row.querySelector('.line-total').value=Number(p.price)||0;
+ calculate();say('تمت إضافة '+p.name);
+}
+async function renderStockMovements(){
+ const el=$('stockMovementList');if(!el)return;
+ const a=(await all('stockMovements')).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
+ el.innerHTML=a.map(x=>'<div class="record"><span>'+safe(x.productName||'صنف')+'<small>'+safe(x.date||'')+' · '+(Number(x.delta)>0?'وارد':'صادر')+' · '+num(Math.abs(Number(x.delta)||0))+' · '+safe(x.kind||'')+'</small></span><b>'+((Number(x.delta)>0?'+':'')+num(x.delta))+'</b></div>').join('')||'<p>لا توجد حركات مخزون مسجلة.</p>';
+}
+
 async function addNote(){const name=$('noteName').value.trim(),body=$('noteBody').value.trim();if(!name&&!body)return say('اكتب الملاحظة');await add('notes',{qty:$('noteQty').value,item:name,body,date:today(),createdAt:Date.now()});['noteQty','noteName','noteBody'].forEach(id=>$(id).value='');renderNotes()}
 async function renderNotes(){const a=(await all('notes')).sort((x,y)=>y.id-x.id);$('noteList').innerHTML=a.map(x=>'<div class="record"><span>'+safe(x.qty)+' · '+safe(x.item)+'<small>'+safe(x.date)+' '+safe(x.body||'')+'</small></span><button class="danger" data-del="'+x.id+'">حذف</button></div>').join('')||'<p>الدفتر فارغ.</p>';$('noteList').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('حذف الملاحظة؟')){await del('notes',Number(b.dataset.del));renderNotes()}})}
 async function exportBackup(){const data={schema:1,exportedAt:new Date().toISOString()};for(const s of stores)data[s]=await all(s);const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='alazzi-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -133,7 +152,7 @@ async function restoreBackup(file){
 }
 async function clearAll(){if(!confirm('سيتم حذف جميع بيانات التطبيق نهائياً. هل تريد المتابعة؟'))return;for(const s of stores)await clear(s);resetInvoice();say('تم حذف جميع البيانات')}
 $('addLine').onclick=()=>makeLine();$('saveInvoice').onclick=saveInvoice;$('printInvoice').onclick=()=>{if(window.AlazziNative&&typeof window.AlazziNative.printInvoice==='function')window.AlazziNative.printInvoice();else window.print()};$('resetInvoice').onclick=resetInvoice;$('paid').oninput=calculate;$('invoiceSearch').oninput=renderInvoices;
-$('addCustomer').onclick=()=>saveParty('customers','customerName','customerPhone');$('addSupplier').onclick=()=>saveParty('suppliers','supplierName','supplierPhone');$('customerPayment').onclick=()=>savePayment('customers','customerPaymentName','customerPaymentAmount','customerPaymentNote');$('supplierPayment').onclick=()=>savePayment('suppliers','supplierPaymentName','supplierPaymentAmount','supplierPaymentNote');$('addProduct').onclick=saveProduct;$('addNote').onclick=addNote;
+$('addCustomer').onclick=()=>saveParty('customers','customerName','customerPhone');$('addSupplier').onclick=()=>saveParty('suppliers','supplierName','supplierPhone');$('customerPayment').onclick=()=>savePayment('customers','customerPaymentName','customerPaymentAmount','customerPaymentNote');$('supplierPayment').onclick=()=>savePayment('suppliers','supplierPaymentName','supplierPaymentAmount','supplierPaymentNote');$('addProduct').onclick=saveProduct;$('addNote').onclick=addNote;$('invoiceBarcode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();scanInvoiceBarcode()}});
 $('exportBackup').onclick=exportBackup;$('chooseRestore').onclick=()=>$('restoreInput').click();$('restoreInput').onchange=e=>restoreBackup(e.target.files[0]);$('clearData').onclick=clearAll;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#invoice input')){const a=[...document.querySelectorAll('#invoice input')],i=a.indexOf(e.target);if(i>=0&&a[i+1]){e.preventDefault();a[i+1].focus()}}});
 (async()=>{try{db=await openDB();resetInvoice();await partyOptions();await productOptions()}catch(e){say('تعذر فتح قاعدة البيانات المحلية')}})();
