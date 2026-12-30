@@ -14,7 +14,7 @@ function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 function num(n){return new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n)||0)}
 function partyKey(kind,name){return kind+':'+String(name||'').trim().toLocaleLowerCase()}
 async function partyBalance(kind,name){const a=await all('ledger');return a.filter(x=>x.partyKey===partyKey(kind,name)).reduce((v,x)=>v+(Number(x.debit)||0)-(Number(x.credit)||0),0)}
-async function savePayment(kind,nameId,amountId,noteId){const name=$(nameId).value.trim(),amount=Number($(amountId).value);if(!name||!Number.isFinite(amount)||amount<=0)return say('أدخل الاسم والمبلغ الصحيح');await add('ledger',{partyKind:kind,partyName:name,partyKey:partyKey(kind,name),date:today(),debit:0,credit:amount,kind:'payment',note:$(noteId).value.trim(),createdAt:Date.now()});$(amountId).value='';$(noteId).value='';await renderParty(kind);say('تم تسجيل السداد في الحساب')}
+async function savePayment(kind,nameId,amountId,noteId){const name=$(nameId).value.trim(),amount=Number($(amountId).value);if(!name||!Number.isFinite(amount)||amount<=0)return say('أدخل الاسم والمبلغ الصحيح');await add('ledger',{partyKind:kind,partyName:name,partyKey:partyKey(kind,name),date:today(),debit:kind==='suppliers'?amount:0,credit:kind==='customers'?amount:0,kind:'payment',note:$(noteId).value.trim(),createdAt:Date.now()});$(amountId).value='';$(noteId).value='';await renderParty(kind);say('تم تسجيل السداد في الحساب')}
 async function ledgerSummary(kind,name){const a=(await all('ledger')).filter(x=>x.partyKey===partyKey(kind,name)).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));const debit=a.reduce((v,x)=>v+(Number(x.debit)||0),0),credit=a.reduce((v,x)=>v+(Number(x.credit)||0),0);return {balance:debit-credit,debit,credit,rows:a}}
 
 function say(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
@@ -64,8 +64,8 @@ function commitInvoice(inv){
     const saveLedger=id=>{
      if(inv.party){
       const kind=type==='شراء'?'suppliers':'customers', key=partyKey(kind,inv.party);
-      os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:inv.total,credit:0,kind:'invoice',sourceInvoiceId:id,note:type+' رقم '+inv.number,createdAt:Date.now()});
-      if(inv.paid>0)os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:0,credit:inv.paid,kind:'invoice',sourceInvoiceId:id,note:'المدفوع في الفاتورة رقم '+inv.number,createdAt:Date.now()});
+      os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:type==='شراء'?0:inv.total,credit:type==='شراء'?inv.total:0,kind:'invoice',sourceInvoiceId:id,note:type+' رقم '+inv.number,createdAt:Date.now()});
+      if(inv.paid>0)os.ledger.add({partyKind:kind,partyName:inv.party,partyKey:key,date:inv.date,debit:type==='شراء'?inv.paid:0,credit:type==='شراء'?0:inv.paid,kind:'invoice',sourceInvoiceId:id,note:'المدفوع في الفاتورة رقم '+inv.number,createdAt:Date.now()});
      }
      for(const m of adjustments){m.sourceInvoiceId=id;os.stockMovements.add(m)}
      for(const p of stockById.values())os.products.put(p);
