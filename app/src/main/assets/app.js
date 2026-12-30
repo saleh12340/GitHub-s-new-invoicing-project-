@@ -43,9 +43,9 @@ function commitInvoice(inv){
    try{
     const old=resultId?snapshots.invoices.find(x=>x.id===resultId):null;
     const stockById=new Map(snapshots.products.map(p=>[p.id,{...p}]));
-    const oldMoves=snapshots.stockMovements.filter(m=>m.sourceInvoiceId===resultId&&m.kind==='invoice');
+    const oldMoves=snapshots.stockMovements.filter(m=>m.sourceInvoiceId===resultId&&m.kind==='invoice'&&!m.reversedAt);
     const adjustments=[];
-    for(const m of oldMoves){const p=stockById.get(m.productId);if(p){p.stock=(Number(p.stock)||0)-(Number(m.delta)||0);adjustments.push({...m,id:undefined,delta:-(Number(m.delta)||0),kind:'invoice_reversal',date:inv.date,reversesMovementId:m.id,createdAt:Date.now()})}}
+    for(const m of oldMoves){const p=stockById.get(m.productId);if(p){p.stock=(Number(p.stock)||0)-(Number(m.delta)||0);os.stockMovements.put({...m,reversedAt:Date.now()});adjustments.push({...m,id:undefined,delta:-(Number(m.delta)||0),kind:'invoice_reversal',date:inv.date,reversesMovementId:m.id,createdAt:Date.now()})}}
     const type=inv.type==='شراء'?'شراء':'بيع';
     for(const line of inv.lines){
      const p=snapshots.products.find(x=>String(x.name||'').trim().toLocaleLowerCase()===String(line.name||'').trim().toLocaleLowerCase());
@@ -56,7 +56,8 @@ function commitInvoice(inv){
     }
     for(const p of stockById.values())if((Number(p.stock)||0)<0)throw new Error('stock_negative');
     if(old){
-     for(const x of snapshots.ledger.filter(x=>x.sourceInvoiceId===resultId&&x.kind==='invoice')){
+     for(const x of snapshots.ledger.filter(x=>x.sourceInvoiceId===resultId&&x.kind==='invoice'&&!x.reversedAt)){
+      os.ledger.put({...x,reversedAt:Date.now()});
       os.ledger.add({partyKind:x.partyKind,partyName:x.partyName,partyKey:x.partyKey,date:inv.date,debit:Number(x.credit)||0,credit:Number(x.debit)||0,kind:'invoice_reversal',sourceInvoiceId:resultId,reversesEntryId:x.id,note:'عكس أثر تعديل الفاتورة',createdAt:Date.now()});
      }
     }
@@ -85,13 +86,15 @@ function deleteInvoiceWithReversal(id){
   function apply(){try{
    const inv=s.invoices.find(x=>x.id===id);if(!inv)throw new Error('invoice_missing');
    const products=new Map(s.products.map(p=>[p.id,{...p}]));
-   for(const m of s.stockMovements.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice')){
+   for(const m of s.stockMovements.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice'&&!x.reversedAt)){
+    os.stockMovements.put({...m,reversedAt:Date.now()});
     const p=products.get(m.productId);if(p)p.stock=(Number(p.stock)||0)-(Number(m.delta)||0);
     os.stockMovements.add({...m,id:undefined,delta:-(Number(m.delta)||0),kind:'invoice_reversal',date:today(),reversesMovementId:m.id,createdAt:Date.now()});
    }
    for(const p of products.values()){if((Number(p.stock)||0)<0)throw new Error('stock_negative');os.products.put(p)}
-   for(const x of s.ledger.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice'))
-    os.ledger.add({partyKind:x.partyKind,partyName:x.partyName,partyKey:x.partyKey,date:today(),debit:Number(x.credit)||0,credit:Number(x.debit)||0,kind:'invoice_reversal',sourceInvoiceId:id,reversesEntryId:x.id,note:'عكس أثر حذف الفاتورة '+inv.number,createdAt:Date.now()});
+   for(const x of s.ledger.filter(x=>x.sourceInvoiceId===id&&x.kind==='invoice'&&!x.reversedAt)){
+    os.ledger.put({...x,reversedAt:Date.now()});
+    os.ledger.add({partyKind:x.partyKind,partyName:x.partyName,partyKey:x.partyKey,date:today(),debit:Number(x.credit)||0,credit:Number(x.debit)||0,kind:'invoice_reversal',sourceInvoiceId:id,reversesEntryId:x.id,note:'عكس أثر حذف الفاتورة '+inv.number,createdAt:Date.now()});}
    os.invoices.delete(id);
   }catch(e){fail(e)}}
  });
