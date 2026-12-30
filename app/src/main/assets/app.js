@@ -33,9 +33,26 @@ async function renderProducts(){const a=await all('products');$('productList').i
 async function addNote(){const name=$('noteName').value.trim(),body=$('noteBody').value.trim();if(!name&&!body)return say('اكتب الملاحظة');await add('notes',{qty:$('noteQty').value,item:name,body,date:today(),createdAt:Date.now()});['noteQty','noteName','noteBody'].forEach(id=>$(id).value='');renderNotes()}
 async function renderNotes(){const a=(await all('notes')).sort((x,y)=>y.id-x.id);$('noteList').innerHTML=a.map(x=>'<div class="record"><span>'+safe(x.qty)+' · '+safe(x.item)+'<small>'+safe(x.date)+' '+safe(x.body||'')+'</small></span><button class="danger" data-del="'+x.id+'">حذف</button></div>').join('')||'<p>الدفتر فارغ.</p>';$('noteList').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('حذف الملاحظة؟')){await del('notes',Number(b.dataset.del));renderNotes()}})}
 async function exportBackup(){const data={schema:1,exportedAt:new Date().toISOString()};for(const s of stores)data[s]=await all(s);const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='alazzi-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-async function restoreBackup(file){if(!file)return;try{const d=JSON.parse(await file.text());if(!d||!Array.isArray(d.invoices))throw Error('invalid');for(const s of stores){await clear(s);for(const item of Array.isArray(d[s])?d[s]:[])await put(s,item)}await partyOptions();await productOptions();say('تمت استعادة النسخة');}catch(e){say('تعذر استعادة الملف: تأكد من صحته')}}
+async function restoreBackup(file){
+ if(!file)return;
+ try{
+  const d=JSON.parse(await file.text());
+  if(!d||d.schema!==1||!stores.every(s=>Array.isArray(d[s])))throw Error('invalid backup');
+  for(const s of stores)for(const item of d[s]){
+   if(!item||typeof item!=='object'||Array.isArray(item))throw Error('invalid record');
+   if(item.id!==undefined&&(!Number.isInteger(Number(item.id))||Number(item.id)<1))throw Error('invalid id');
+  }
+  await new Promise((resolve,reject)=>{
+   const t=db.transaction(stores,'readwrite');
+   t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error('restore aborted'));
+   for(const s of stores){const os=t.objectStore(s);os.clear();for(const item of d[s])os.put(item)}
+  });
+  await partyOptions();await productOptions();await renderInvoices();await renderParty('customers');await renderParty('suppliers');await renderProducts();await renderNotes();
+  say('تمت الاستعادة بأمان');
+ }catch(e){say('لم تتم الاستعادة؛ بيانات الجهاز لم تُستبدل. تحقق من ملف النسخة')}
+}
 async function clearAll(){if(!confirm('سيتم حذف جميع بيانات التطبيق نهائياً. هل تريد المتابعة؟'))return;for(const s of stores)await clear(s);resetInvoice();say('تم حذف جميع البيانات')}
-$('addLine').onclick=()=>makeLine();$('saveInvoice').onclick=saveInvoice;$('printInvoice').onclick=()=>window.print();$('resetInvoice').onclick=resetInvoice;$('paid').oninput=calculate;$('invoiceSearch').oninput=renderInvoices;
+$('addLine').onclick=()=>makeLine();$('saveInvoice').onclick=saveInvoice;$('printInvoice').onclick=()=>{if(window.AlazziNative&&typeof window.AlazziNative.printInvoice==='function')window.AlazziNative.printInvoice();else window.print()};$('resetInvoice').onclick=resetInvoice;$('paid').oninput=calculate;$('invoiceSearch').oninput=renderInvoices;
 $('addCustomer').onclick=()=>saveParty('customers','customerName','customerPhone');$('addSupplier').onclick=()=>saveParty('suppliers','supplierName','supplierPhone');$('addProduct').onclick=saveProduct;$('addNote').onclick=addNote;
 $('exportBackup').onclick=exportBackup;$('chooseRestore').onclick=()=>$('restoreInput').click();$('restoreInput').onchange=e=>restoreBackup(e.target.files[0]);$('clearData').onclick=clearAll;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#invoice input')){const a=[...document.querySelectorAll('#invoice input')],i=a.indexOf(e.target);if(i>=0&&a[i+1]){e.preventDefault();a[i+1].focus()}}});
